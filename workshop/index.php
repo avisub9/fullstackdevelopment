@@ -1,15 +1,51 @@
 <?php
 require __DIR__ . '/connect.php';
 
-$stmt = $pdo->prepare(
-    'SELECT CourseID, CourseName, Description, LengthWeeks, CourseImage
-     FROM Course
-     ORDER BY CourseID DESC'
-);
+$levelsStmt = $pdo->query('SELECT LevelID, LevelName FROM CourseLevel ORDER BY LevelID');
+$levels = $levelsStmt->fetchAll();
+
+$search = trim($_GET['q'] ?? '');
+$filter = trim($_GET['filter'] ?? '');
+$page = max(1, (int) ($_GET['page'] ?? 1));
+$perPage = 10;
+
+$where = [];
+$params = [];
+
+if ($search !== '') {
+    $where[] = 'c.CourseName LIKE :search';
+    $params['search'] = '%' . $search . '%';
+}
+
+if ($filter !== '') {
+    $where[] = 'c.LevelID = :filter';
+    $params['filter'] = $filter;
+}
+
+$whereSql = $where ? ' WHERE ' . implode(' AND ', $where) : '';
+$fromSql = ' FROM Course c LEFT JOIN CourseLevel l ON c.LevelID = l.LevelID';
+
+$count = $pdo->prepare('SELECT COUNT(*)' . $fromSql . $whereSql);
+$count->execute($params);
+$totalRecords = (int) $count->fetchColumn();
+
+$totalPages = max(1, (int) ceil($totalRecords / $perPage));
+$page = min($page, $totalPages);
+$offset = ($page - 1) * $perPage;
+
+$sql = 'SELECT c.CourseID, c.CourseName, c.Description, c.LengthWeeks, c.CourseImage, l.LevelName'
+     . $fromSql . $whereSql
+     . ' ORDER BY c.CourseID DESC LIMIT :limit OFFSET :offset';
+
+$stmt = $pdo->prepare($sql);
+foreach ($params as $key => $value) {
+    $stmt->bindValue(':' . $key, $value);
+}
+$stmt->bindValue(':limit', $perPage, PDO::PARAM_INT);
+$stmt->bindValue(':offset', $offset, PDO::PARAM_INT);
 $stmt->execute();
 $courses = $stmt->fetchAll();
 ?>
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -115,7 +151,7 @@ $courses = $stmt->fetchAll();
 
             </section>
 
-                       <!-- Learning Courses Section -->
+            <!-- Learning Courses Section -->
             <section id="courses">
 
                 <h2>Learning Courses</h2>
@@ -124,6 +160,25 @@ $courses = $stmt->fetchAll();
                     Explore these courses and start learning new skills
                     through online educational platforms.
                 </p>
+
+                <form method="get" action="index.php">
+                    <input type="search" name="q" placeholder="Search"
+                           value="<?= htmlspecialchars($search) ?>">
+
+                    <select name="filter">
+                        <option value="">All Levels</option>
+                        <?php foreach ($levels as $lvl): ?>
+                            <option value="<?= (int) $lvl['LevelID'] ?>"
+                                <?= ((string) $filter === (string) $lvl['LevelID']) ? 'selected' : '' ?>>
+                                <?= htmlspecialchars($lvl['LevelName']) ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+
+                    <button type="submit">Search</button>
+                    <a href="index.php">Reset</a>
+                </form>
+                <br>
 
                 <div class="resource-grid">
                     <?php if (!$courses): ?>
@@ -140,6 +195,10 @@ $courses = $stmt->fetchAll();
 
                             <p><?= htmlspecialchars($course['Description'] ?? '') ?></p>
 
+                            <?php if (!empty($course['LevelName'])): ?>
+                                <p><strong>Level:</strong> <?= htmlspecialchars($course['LevelName']) ?></p>
+                            <?php endif; ?>
+
                             <?php if (!empty($course['LengthWeeks'])): ?>
                                 <p><strong>Duration:</strong> <?= (int) $course['LengthWeeks'] ?> weeks</p>
                             <?php endif; ?>
@@ -152,8 +211,23 @@ $courses = $stmt->fetchAll();
                     <?php endforeach; ?>
                 </div>
 
-            </section>
+                <div class="pagination">
+                    <?php
+                    for ($i = 1; $i <= $totalPages; $i++) {
+                        $linkParams = ['page' => $i];
+                        if ($search !== '') {
+                            $linkParams['q'] = $search;
+                        }
+                        if ($filter !== '') {
+                            $linkParams['filter'] = $filter;
+                        }
+                        $url = 'index.php?' . http_build_query($linkParams);
+                        echo '<a href="' . htmlspecialchars($url) . '">' . $i . '</a> ';
+                    }
+                    ?>
+                </div>
 
+            </section>
 
             <section id="media">
 
@@ -215,10 +289,10 @@ $courses = $stmt->fetchAll();
                 <h2>Useful Websites</h2>
 
                 <ul>
-                    <li><a href="https://www.khanacademy.org/" target="_blank" rel="noopener noreferrer">Khan Academy</a></li>
-                    <li><a href="https://www.w3schools.com/" target="_blank" rel="noopener noreferrer">W3Schools</a></li>
-                    <li><a href="https://developer.mozilla.org/" target="_blank" rel="noopener noreferrer">MDN Web Docs</a></li>
-                    <li><a href="https://www.coursera.org/" target="_blank" rel="noopener noreferrer">Coursera</a></li>
+                    <li><a href="https://khanacademy.org" target="_blank" rel="noopener noreferrer">Khan Academy</a></li>
+                    <li><a href="https://w3schools.com" target="_blank" rel="noopener noreferrer">W3Schools</a></li>
+                    <li><a href="https://mozilla.org" target="_blank" rel="noopener noreferrer">MDN Web Docs</a></li>
+                    <li><a href="https://coursera.org" target="_blank" rel="noopener noreferrer">Coursera</a></li>
                 </ul>
             </section>
 

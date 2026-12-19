@@ -7,20 +7,33 @@ if (!$id) {
     exit;
 }
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $stmt = $pdo->prepare('DELETE FROM Course WHERE CourseID = :id');
-    $stmt->execute(['id' => $id]);
-    header('Location: index.php');
-    exit;
-}
-
-$stmt = $pdo->prepare('SELECT CourseID, CourseName FROM Course WHERE CourseID = :id');
+$stmt = $pdo->prepare('SELECT CourseID, CourseName, CourseImage FROM Course WHERE CourseID = :id');
 $stmt->execute(['id' => $id]);
 $row = $stmt->fetch();
 
 if (!$row) {
     header('Location: index.php');
     exit;
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    try {
+        $stmt = $pdo->prepare('DELETE FROM Course WHERE CourseID = :id');
+        $stmt->execute(['id' => $id]);
+
+        if (!empty($row['CourseImage'])) {
+            $path = __DIR__ . '/uploads/' . basename($row['CourseImage']);
+            if (is_file($path)) {
+                unlink($path);
+            }
+        }
+
+        header('Location: index.php');
+        exit;
+    } catch (PDOException $e) {
+        error_log($e->getMessage());
+        exit('Something went wrong. Please try again.');
+    }
 }
 ?>
 <!DOCTYPE html>
